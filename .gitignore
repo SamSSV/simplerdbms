@@ -1,0 +1,54 @@
+# Go build artifacts
+/bin/
+/build/
+/dist/
+*.exe
+*.exe~
+*.dll
+*.so
+*.dylib
+
+# Test / coverage
+*.test
+*.out
+coverage.out
+
+# Go workspace
+go.work
+go.work.sum
+
+# Vendor (optional)
+vendor/
+
+# IDE / Editor
+.vscode/
+.idea/
+*.swp
+*.swo
+*.log
+
+# macOS
+.DS_Store
+
+# Environment / config
+.env
+.env.*
+
+# Logs
+*.log
+
+# Runtime data (IMPORTANT)
+data/
+./data/
+*.db
+
+# Temporary files
+tmp/
+temp/
+*.tmp
+
+# Docker (optional)
+docker-compose.override.yml
+
+# OS / misc
+Thumbs.db
