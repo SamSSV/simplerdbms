@@ -4,108 +4,118 @@ import (
 	"encoding/json"
 	"errors"
 	"fmt"
+	"io/fs"
 	"os"
 	"path/filepath"
 	"time"
-
-	"simplerdbms/internal/platform/logging"
 )
 
 const (
-	FileName               = ".mydb-meta.json"
-	ExpectedDBMS           = "simplerdbms"
-	SupportedFormatVersion = 1
+	defaultDBName   = "simpledb"
+	DefaultMetaName = "simplerdbms-meta.json"
+
+	EngineID             = "simplerdbms"
+	FormatID             = "simplerdbms.row-based"
+	CurrentFormatVersion = 1
+)
+
+var (
+	ErrAlreadyInitialized = errors.New("database already initialized")
+	ErrInvalidMetadata    = errors.New("invalid database metadata")
 )
 
 type Metadata struct {
-	DBMS          string `json:"dbms"`
-	FormatVersion int    `json:"format_version"`
-	CreatedAt     string `json:"created_at,omitempty"`
+	CreatedAt     time.Time `json:"created_at"`
+	Engine        string    `json:"engine"`
+	Format        string    `json:"format"`
+	Name          string    `json:"name"`
+	FormatVersion int       `json:"format_version"`
 }
 
-func Path(dataDir string) string {
-	return filepath.Join(dataDir, FileName)
+func DBDirPath(dataDir, dbName string) string {
+	return filepath.Join(dataDir, dbName)
 }
 
-func Default() Metadata {
+func MetaFilePath(dataDir, dbName string) string {
+	return filepath.Join(DBDirPath(dataDir, dbName), DefaultMetaName)
+}
+
+func New(dbName string) Metadata {
+	if dbName == "" {
+		dbName = defaultDBName
+	}
+
 	return Metadata{
-		DBMS:          ExpectedDBMS,
-		FormatVersion: SupportedFormatVersion,
-		CreatedAt:     time.Now().UTC().Format(time.RFC3339),
+		Engine:        EngineID,
+		Format:        FormatID,
+		FormatVersion: CurrentFormatVersion,
+		Name:          dbName,
+		CreatedAt:     time.Now().UTC(),
 	}
 }
 
-func Validate(m Metadata) error {
-	if m.DBMS != ExpectedDBMS {
-		return fmt.Errorf("invalid dbms: got %q, expected %q", m.DBMS, ExpectedDBMS)
+func Init(dataDir, dbName string) error {
+	if dataDir == "" {
+		return errors.New("empty database dir path")
 	}
-	if m.FormatVersion != SupportedFormatVersion {
-		return fmt.Errorf("unsupported format version: %d", m.FormatVersion)
+	if dbName == "" {
+		return errors.New("empty database name")
+	}
+
+	dbDir := DBDirPath(dataDir, dbName)
+	if err := os.MkdirAll(dbDir, 0o755); err != nil {
+		return fmt.Errorf("create db dir: %w", err)
+	}
+
+	m := New(dbName)
+	metaFile := MetaFilePath(dataDir, dbName)
+
+	if err := SaveIfAbsent(metaFile, m); err != nil {
+		return err
 	}
 	return nil
 }
 
-func Exists(dataDir string) (bool, error) {
-	_, err := os.Stat(Path(dataDir))
-	if err == nil {
-		return true, nil
-	}
-	if errors.Is(err, os.ErrNotExist) {
-		return false, nil
-	}
-	return false, err
-}
-
-func Init(dataDir string) error {
-	log := logging.NewLogger()
-
-	if dataDir == "" {
-		return errors.New("empty data dir")
-	}
-
-	if err := os.MkdirAll(dataDir, 0o755); err != nil {
-		return err
-	}
-
-	exists, err := Exists(dataDir)
-	if err != nil {
-		return err
-	}
-	if exists {
-		log.Info("metadata already exists", "at path", Path(dataDir))
-		return nil
-	}
-
-	return Save(dataDir, Default())
-}
-
-func Save(dataDir string, m Metadata) error {
-	if err := Validate(m); err != nil {
-		return err
-	}
-
+func SaveIfAbsent(filePath string, m Metadata) error {
 	b, err := json.MarshalIndent(m, "", "  ")
 	if err != nil {
-		return err
+		return fmt.Errorf("marshal metadata: %w", err)
 	}
 	b = append(b, '\n')
 
-	return os.WriteFile(Path(dataDir), b, 0o644)
+	f, err := os.OpenFile(filePath, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
+	if err != nil {
+		if errors.Is(err, fs.ErrExist) {
+			return ErrAlreadyInitialized
+		}
+		return fmt.Errorf("create metadata file: %w", err)
+	}
+	defer f.Close()
+
+	if _, err := f.Write(b); err != nil {
+		return fmt.Errorf("write metadata file: %w", err)
+	}
+
+	if err := f.Sync(); err != nil {
+		return fmt.Errorf("sync metadata file: %w", err)
+	}
+
+	return nil
 }
 
-func Load(dataDir string) (Metadata, error) {
-	b, err := os.ReadFile(Path(dataDir))
+func Fetch(filePath string) (Metadata, error) {
+	b, err := os.ReadFile(filePath)
 	if err != nil {
 		return Metadata{}, err
 	}
 
 	var m Metadata
 	if err := json.Unmarshal(b, &m); err != nil {
-		return Metadata{}, err
+		return Metadata{}, fmt.Errorf("decode metadata: %w", err)
 	}
 
-	if err := Validate(m); err != nil {
-		return Metadata{}, err
+	if m.Engine != EngineID || m.Format != FormatID || m.FormatVersion <= 0 {
+		return Metadata{}, ErrInvalidMetadata
 	}
 
 	return m, nil

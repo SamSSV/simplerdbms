@@ -3,11 +3,11 @@ package main
 import (
 	"log"
 
-	"simplerdbms/cmd"
+	"simplerdbms/internal/cli"
 )
 
 func main() {
-	if err := cmd.Execute(); err != nil {
+	if err := cli.Execute(); err != nil {
 		log.Fatal(err)
 	}
 }

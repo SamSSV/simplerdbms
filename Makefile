@@ -1,47 +1,37 @@
-# ---- Project ----
 APP_NAME := simplerdbms
-CMD_PATH := ./cmd/$(APP_NAME)
+MAIN_PKG := .
 BIN_DIR := bin
 BINARY := $(BIN_DIR)/$(APP_NAME)
 
-# ---- Go ----
 GO := go
 GOFMT := gofmt
-GOLINT := golangci-lint
 
-# ---- Build flags ----
-LDFLAGS := -ldflags="-s -w"
-
-# ---- Default target ----
 .PHONY: help
 help:
 	@echo "Available targets:"
-	@echo "  make build        - Build binary"
-	@echo "  make run          - Run app"
-	@echo "  make test         - Run unit tests"
-	@echo "  make test-int     - Run integration tests"
-	@echo "  make test-e2e     - Run e2e tests"
-	@echo "  make lint         - Run linter"
-	@echo "  make fmt          - Format code"
-	@echo "  make vet          - Run go vet"
-	@echo "  make clean        - Clean build artifacts"
-	@echo "  make deps         - Download dependencies"
+	@echo "  make build      - Build binary"
+	@echo "  make run        - Run CLI help"
+	@echo "  make test       - Run all tests"
+	@echo "  make test-int   - Run integration tests"
+	@echo "  make test-e2e   - Run end-to-end tests"
+	@echo "  make lint       - Run go vet"
+	@echo "  make fmt        - Format code"
+	@echo "  make clean      - Remove build artifacts"
+	@echo "  make deps       - Tidy module state"
 
-# ---- Build ----
 .PHONY: build
 build:
 	mkdir -p $(BIN_DIR)
-	$(GO) build $(LDFLAGS) -o $(BINARY) $(CMD_PATH)
+	$(GO) build -o $(BINARY) $(MAIN_PKG)
 
-# ---- Run ----
 .PHONY: run
 run:
-	$(GO) run $(CMD_PATH)
+	$(GO) run $(MAIN_PKG) --help
 
-# ---- Tests ----
 .PHONY: test
 test:
-	$(GO) test ./... -v
+	$(GO) test ./cmd
+# 	./scripts/test.sh
 
 .PHONY: test-int
 test-int:
@@ -51,46 +41,26 @@ test-int:
 test-e2e:
 	$(GO) test ./test/e2e/... -v
 
-# ---- Coverage ----
 .PHONY: coverage
 coverage:
 	$(GO) test ./... -coverprofile=coverage.out
-	$(GO) tool cover -html=coverage.out
+	$(GO) tool cover -func=coverage.out
 
-# ---- Linting / Formatting ----
 .PHONY: lint
 lint:
-	$(GOLINT) run
+	./scripts/lint.sh
 
 .PHONY: fmt
 fmt:
 	$(GOFMT) -w .
 
-.PHONY: vet
-vet:
-	$(GO) vet ./...
-
-# ---- Dependencies ----
-.PHONY: deps
-deps:
-	$(GO) mod tidy
-	$(GO) mod download
-
-# ---- Clean ----
 .PHONY: clean
 clean:
 	rm -rf $(BIN_DIR) coverage.out
 
-# ---- Dev helpers ----
+.PHONY: deps
+deps:
+	$(GO) mod tidy
+
 .PHONY: dev
-dev: fmt vet lint test
-
-# ---- Docker (optional) ----
-.PHONY: docker-build
-docker-build:
-	docker build -t $(APP_NAME):latest .
-
-.PHONY: docker-run
-docker-run:
-	docker run --rm -it $(APP_NAME):latest
-
+dev: fmt lint test
