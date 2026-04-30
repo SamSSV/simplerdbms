@@ -53,7 +53,7 @@ func (p *Parser) parseCreateTable() (ast.Statement, error) {
 	}
 	p.nextToken()
 
-	cols, err := p.parseColumnDefs()
+	cols, err := p.parseColumns()
 	if err != nil {
 		return nil, err
 	}
@@ -77,11 +77,11 @@ func (p *Parser) parseCreateTable() (ast.Statement, error) {
 	}, nil
 }
 
-func (p *Parser) parseColumnDefs() ([]ast.ColumnDef, error) {
-	var cols []ast.ColumnDef
+func (p *Parser) parseColumns() ([]ast.ColumnSchema, error) {
+	var cols []ast.ColumnSchema
 
 	for {
-		col, err := p.parseColumnDef()
+		col, err := p.parseColumnSchema()
 		if err != nil {
 			return nil, err
 		}
@@ -102,24 +102,24 @@ func (p *Parser) parseColumnDefs() ([]ast.ColumnDef, error) {
 	return cols, nil
 }
 
-func (p *Parser) parseColumnDef() (ast.ColumnDef, error) {
+func (p *Parser) parseColumnSchema() (ast.ColumnSchema, error) {
 	if err := p.expectCurrent(TokenIdentifier); err != nil {
-		return ast.ColumnDef{}, fmt.Errorf("expected column name: %w", err)
+		return ast.ColumnSchema{}, fmt.Errorf("expected column name: %w", err)
 	}
 	name := p.cur.Literal
 	p.nextToken()
 
 	colType, err := p.parseColumnType()
 	if err != nil {
-		return ast.ColumnDef{}, err
+		return ast.ColumnSchema{}, err
 	}
 
 	nullable, err := p.parseNullability()
 	if err != nil {
-		return ast.ColumnDef{}, err
+		return ast.ColumnSchema{}, err
 	}
 
-	return ast.ColumnDef{
+	return ast.ColumnSchema{
 		Name:     name,
 		Type:     colType,
 		Nullable: nullable,
@@ -138,7 +138,7 @@ func (p *Parser) parseColumnType() (string, error) {
 		p.nextToken()
 		return "BOOL", nil
 	default:
-		return "", fmt.Errorf("expected column type, got %q", p.cur.Literal)
+		return "", fmt.Errorf("expected column type one of [%s, %s,%s], got %q", TokenInt, TokenText, TokenBool, p.cur.Literal)
 	}
 }
 

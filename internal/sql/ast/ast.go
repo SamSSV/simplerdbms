@@ -6,12 +6,12 @@ type Statement interface {
 
 type CreateTableStmt struct {
 	Name    string
-	Columns []ColumnDef
+	Columns []ColumnSchema
 }
 
 func (CreateTableStmt) isStatement() {}
 
-type ColumnDef struct {
+type ColumnSchema struct {
 	Name     string
 	Type     string
 	Nullable bool
