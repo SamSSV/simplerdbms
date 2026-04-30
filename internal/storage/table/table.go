@@ -1,7 +1,6 @@
 package table
 
 import (
-	"errors"
 	"fmt"
 	"os"
 	"path/filepath"
@@ -10,27 +9,21 @@ import (
 	"simplerdbms/internal/catalog"
 	"simplerdbms/internal/storage"
 	"simplerdbms/internal/storage/meta"
+	"simplerdbms/internal/storage/table/heap"
 )
 
-var (
-	ErrTableAlreadyExists = errors.New("table already exists")
-	ErrTableNotFound      = errors.New("table not found")
-	ErrInvalidSchema      = errors.New("invalid table schema")
-)
-
-var identRE = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]*$`)
+var identRE = regexp.MustCompile(`^[A-Za-z][A-Za-z0-9_]{0,255}$`)
 
 const (
 	DefaultStorageTrack = "row-based"
 	heapFileName        = "heap.dat"
-	fsmFileName         = "fsm.dat"
+	// fsmFileName         = "fsm.dat"
 )
 
 type Descriptor struct {
 	Schema       storage.TableSchema
 	BasePath     string
 	HeapFilePath string
-	FSMFilePath  string
 }
 
 type Info struct {
@@ -47,6 +40,8 @@ type CreateRequest struct {
 }
 
 func CreateTable(dataDir, dbName string, req CreateRequest) (Descriptor, error) {
+	req = normalizeCreateRequest(req)
+
 	if err := validateCreateRequest(req); err != nil {
 		return Descriptor{}, err
 	}
@@ -65,26 +60,23 @@ func CreateTable(dataDir, dbName string, req CreateRequest) (Descriptor, error) 
 
 	baseRel := filepath.Join("tables", req.Name)
 	heapRel := filepath.Join(baseRel, heapFileName)
-	fsmRel := filepath.Join(baseRel, fsmFileName)
 
 	schema := storage.TableSchema{
 		ID:           makeTableID(req.Name),
 		Name:         req.Name,
 		StorageTrack: req.StorageTrack,
-		Columns:      normalizeColumns(req.Columns),
+		Columns:      req.Columns,
 		PhysicalStorage: storage.PhysicalInfo{
-			BasePath:     baseRel,
-			HeapFile:     heapRel,
-			FreeSpaceMap: fsmRel,
+			BasePath: baseRel,
+			HeapFile: heapRel,
 		},
 	}
 
 	dbRoot := meta.DBDirPath(dataDir, dbName)
 	baseAbs := filepath.Join(dbRoot, baseRel)
 	heapAbs := filepath.Join(dbRoot, heapRel)
-	fsmAbs := filepath.Join(dbRoot, fsmRel)
 
-	if err := createPhysicalObjects(baseAbs, heapAbs, fsmAbs); err != nil {
+	if err := createPhysicalObject(baseAbs, heapAbs); err != nil {
 		_ = os.RemoveAll(baseAbs)
 		return Descriptor{}, fmt.Errorf("create table storage: %w", err)
 	}
@@ -116,11 +108,6 @@ func OpenTable(dataDir, dbName, tableName string) (Descriptor, error) {
 
 		if err := requireRegularFile(d.HeapFilePath); err != nil {
 			return Descriptor{}, fmt.Errorf("heap file: %w", err)
-		}
-		if d.FSMFilePath != "" {
-			if err := requireRegularFile(d.FSMFilePath); err != nil {
-				return Descriptor{}, fmt.Errorf("fsm file: %w", err)
-			}
 		}
 
 		return d, nil
@@ -169,23 +156,21 @@ func newDescriptor(dbRoot string, schema storage.TableSchema) Descriptor {
 		Schema:       schema,
 		BasePath:     filepath.Join(dbRoot, schema.PhysicalStorage.BasePath),
 		HeapFilePath: filepath.Join(dbRoot, schema.PhysicalStorage.HeapFile),
-		FSMFilePath:  filepath.Join(dbRoot, schema.PhysicalStorage.FreeSpaceMap),
 	}
 }
 
-func createPhysicalObjects(basePath, heapFile, fsmFile string) error {
+func createPhysicalObject(basePath, objectPath string) error {
 	if err := os.MkdirAll(basePath, 0o755); err != nil {
 		return err
 	}
 
-	for _, p := range []string{heapFile, fsmFile} {
-		f, err := os.OpenFile(p, os.O_CREATE|os.O_EXCL|os.O_WRONLY, 0o644)
-		if err != nil {
-			return err
-		}
-		if err := f.Close(); err != nil {
-			return err
-		}
+	hf, err := heap.Open(objectPath)
+	if err != nil {
+		return fmt.Errorf("create heap file: %w", err)
+	}
+
+	if err := hf.Close(); err != nil {
+		return fmt.Errorf("close heap file: %w", err)
 	}
 
 	return nil
@@ -209,8 +194,8 @@ func validateCreateRequest(req CreateRequest) error {
 	if len(req.Columns) == 0 {
 		return fmt.Errorf("%w: no columns", ErrInvalidSchema)
 	}
-	if req.StorageTrack == "" {
-		req.StorageTrack = DefaultStorageTrack
+	if req.StorageTrack != DefaultStorageTrack {
+		return fmt.Errorf("%w: unsupported storage track %q", ErrInvalidSchema, req.StorageTrack)
 	}
 
 	seen := make(map[string]struct{}, len(req.Columns))
@@ -236,14 +221,13 @@ func validateCreateRequest(req CreateRequest) error {
 	return nil
 }
 
-// func normalizeCreateRequest(req CreateRequest) CreateRequest {
-// 	out := make([]storage.ColumnSchema, len(cols))
-// 	for i, c := range cols {
-// 		c.Ordinal = i
-// 		out[i] = c
-// 	}
-// 	return out
-// }
+func normalizeCreateRequest(req CreateRequest) CreateRequest {
+	if req.StorageTrack == "" {
+		req.StorageTrack = DefaultStorageTrack
+	}
+	req.Columns = normalizeColumns(req.Columns)
+	return req
+}
 
 func normalizeColumns(cols []storage.ColumnSchema) []storage.ColumnSchema {
 	out := make([]storage.ColumnSchema, len(cols))
