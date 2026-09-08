@@ -33,7 +33,13 @@ func (l *Lexer) NextToken() Token {
 	case ';':
 		l.pos++
 		return Token{Type: TokenSemicolon, Literal: ";"}
+	case '\'':
+		return l.readString()
 	default:
+		if isDigit(ch) {
+			return Token{Type: TokenNumber, Literal: l.readNumber()}
+		}
+
 		if isLetter(ch) {
 			lit := l.readIdentifier()
 			upper := strings.ToUpper(lit)
@@ -43,6 +49,16 @@ func (l *Lexer) NextToken() Token {
 				return Token{Type: TokenCreate, Literal: lit}
 			case "TABLE":
 				return Token{Type: TokenTable, Literal: lit}
+			case "INSERT":
+				return Token{Type: TokenInsert, Literal: lit}
+			case "INTO":
+				return Token{Type: TokenInto, Literal: lit}
+			case "VALUES":
+				return Token{Type: TokenValues, Literal: lit}
+			case "TRUE":
+				return Token{Type: TokenTrue, Literal: lit}
+			case "FALSE":
+				return Token{Type: TokenFalse, Literal: lit}
 			case "INT":
 				return Token{Type: TokenInt, Literal: lit}
 			case "TEXT":
@@ -80,6 +96,38 @@ func (l *Lexer) readIdentifier() string {
 		l.pos++
 	}
 	return string(l.input[start:l.pos])
+}
+
+func (l *Lexer) readNumber() string {
+	start := l.pos
+
+	for l.pos < len(l.input) && isDigit(l.input[l.pos]) {
+		l.pos++
+	}
+
+	return string(l.input[start:l.pos])
+}
+
+func (l *Lexer) readString() Token {
+	// skip opening quote
+	l.pos++
+
+	start := l.pos
+
+	for l.pos < len(l.input) && l.input[l.pos] != '\'' {
+		l.pos++
+	}
+
+	if l.pos >= len(l.input) {
+		return Token{Type: TokenIllegal, Literal: "unterminated string"}
+	}
+
+	lit := string(l.input[start:l.pos])
+
+	// skip closing quote
+	l.pos++
+
+	return Token{Type: TokenString, Literal: lit}
 }
 
 func isLetter(r rune) bool {

@@ -310,6 +310,37 @@ func (hf *HeapFile) Get(rid RID) ([]byte, error) {
 	return page.GetRecord(rid.SlotID)
 }
 
+func (hf *HeapFile) Scan() ([]Record, error) {
+	var records []Record
+
+	for pageID := uint32(0); pageID < hf.header.UsedPages; pageID++ {
+		page, err := hf.ReadPage(pageID)
+		if err != nil {
+			return nil, err
+		}
+
+		header := GetPageHeader(page.buf)
+
+		for slotID := uint16(0); slotID < header.SlotCount; slotID++ {
+			data, err := page.GetRecord(slotID)
+			if err != nil {
+				// If you later support deleted slots, skip only ErrDeletedSlot.
+				return nil, err
+			}
+
+			records = append(records, Record{
+				RID: RID{
+					PageID: pageID,
+					SlotID: slotID,
+				},
+				Data: data,
+			})
+		}
+	}
+
+	return records, nil
+}
+
 func (hf *HeapFile) insertIntoLoadedPage(pageID uint32, page *Page, rec []byte) (RID, int, error) {
 	slotID, err := page.InsertRecord(rec)
 	if err != nil {

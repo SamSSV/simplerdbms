@@ -92,7 +92,13 @@ func (p *Page) GetRecord(slotID uint16) ([]byte, error) {
 	start := int(slot.Offset)
 	end := start + int(slot.Length)
 
-	if start < PageHeaderSize || end > len(p.buf) || start > end {
+	freeEnd := getFreeEnd(p.buf)
+
+	if slot.Length == 0 {
+		return nil, ErrInvalidRecord
+	}
+
+	if start < int(freeEnd) || end > len(p.buf) || start > end {
 		return nil, ErrPageCorrupt
 	}
 

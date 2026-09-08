@@ -12,12 +12,21 @@ const (
 	TokenSemicolon  TokenType = ";"
 
 	TokenCreate TokenType = "CREATE"
+	TokenInsert TokenType = "INSERT"
+	TokenInto   TokenType = "INTO"
 	TokenTable  TokenType = "TABLE"
-	TokenInt    TokenType = "INT"
-	TokenText   TokenType = "TEXT"
-	TokenBool   TokenType = "BOOL"
-	TokenNot    TokenType = "NOT"
-	TokenNull   TokenType = "NULL"
+	TokenValues TokenType = "VALUES"
+
+	TokenInt  TokenType = "INT"
+	TokenText TokenType = "TEXT"
+	TokenBool TokenType = "BOOL"
+	TokenNot  TokenType = "NOT"
+	TokenNull TokenType = "NULL"
+
+	TokenNumber TokenType = "NUMBER"
+	TokenString TokenType = "STRING"
+	TokenTrue   TokenType = "TRUE"
+	TokenFalse  TokenType = "FALSE"
 )
 
 type Token struct {

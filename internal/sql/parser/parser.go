@@ -25,10 +25,14 @@ func (p *Parser) nextToken() {
 }
 
 func (p *Parser) ParseStatement() (ast.Statement, error) {
-	if p.cur.Type == TokenCreate {
+	switch p.cur.Type {
+	case TokenCreate:
 		return p.parseCreateTable()
+	case TokenInsert:
+		return p.parseInsert()
+	default:
+		return nil, fmt.Errorf("unsupported statement starting with %q", p.cur.Literal)
 	}
-	return nil, fmt.Errorf("unsupported statement starting with %q", p.cur.Literal)
 }
 
 func (p *Parser) parseCreateTable() (ast.Statement, error) {
@@ -164,4 +168,109 @@ func (p *Parser) expectCurrent(tt TokenType) error {
 		return fmt.Errorf("expected %s, got %s", tt, p.cur.Type)
 	}
 	return nil
+}
+
+func (p *Parser) parseInsert() (ast.Statement, error) {
+	if err := p.expectCurrent(TokenInsert); err != nil {
+		return nil, err
+	}
+	p.nextToken()
+
+	if err := p.expectCurrent(TokenInto); err != nil {
+		return nil, err
+	}
+	p.nextToken()
+
+	if err := p.expectCurrent(TokenIdentifier); err != nil {
+		return nil, fmt.Errorf("expected table name: %w", err)
+	}
+	tableName := p.cur.Literal
+	p.nextToken()
+
+	if err := p.expectCurrent(TokenValues); err != nil {
+		return nil, err
+	}
+	p.nextToken()
+
+	if err := p.expectCurrent(TokenLParen); err != nil {
+		return nil, err
+	}
+	p.nextToken()
+
+	values, err := p.parseValues()
+	if err != nil {
+		return nil, err
+	}
+
+	if err := p.expectCurrent(TokenRParen); err != nil {
+		return nil, err
+	}
+	p.nextToken()
+
+	if p.cur.Type == TokenSemicolon {
+		p.nextToken()
+	}
+
+	if p.cur.Type != TokenEOF {
+		return nil, fmt.Errorf("unexpected token after statement: %q", p.cur.Literal)
+	}
+
+	return ast.InsertStmt{
+		Table:  tableName,
+		Values: values,
+	}, nil
+}
+
+func (p *Parser) parseValues() ([]ast.Literal, error) {
+	var values []ast.Literal
+
+	for {
+		v, err := p.parseLiteral()
+		if err != nil {
+			return nil, err
+		}
+
+		values = append(values, v)
+
+		if p.cur.Type == TokenComma {
+			p.nextToken()
+			continue
+		}
+
+		if p.cur.Type == TokenRParen {
+			break
+		}
+
+		return nil, fmt.Errorf("expected ',' or ')', got %q", p.cur.Literal)
+	}
+
+	return values, nil
+}
+
+func (p *Parser) parseLiteral() (ast.Literal, error) {
+	switch p.cur.Type {
+	case TokenNumber:
+		var n int64
+		for _, r := range p.cur.Literal {
+			n = n*10 + int64(r-'0')
+		}
+		p.nextToken()
+		return ast.Literal{Kind: ast.LiteralInt, Value: n}, nil
+
+	case TokenString:
+		v := p.cur.Literal
+		p.nextToken()
+		return ast.Literal{Kind: ast.LiteralText, Value: v}, nil
+
+	case TokenTrue:
+		p.nextToken()
+		return ast.Literal{Kind: ast.LiteralBool, Value: true}, nil
+
+	case TokenFalse:
+		p.nextToken()
+		return ast.Literal{Kind: ast.LiteralBool, Value: false}, nil
+
+	default:
+		return ast.Literal{}, fmt.Errorf("expected literal, got %q", p.cur.Literal)
+	}
 }
